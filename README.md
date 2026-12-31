@@ -1,143 +1,65 @@
-# JobNest — AI Job Recommendation API
+<img src="docs/banner.svg" alt="JobNest: hybrid job and course recommendation API" width="100%">
 
-JobNest is an AI-powered job recommendation system that combines:
+JobNest recommends jobs to a user from their skills, location, experience and salary expectations, and suggests courses for their skills. It combines a text-similarity model with trained classifiers behind a FastAPI service.
 
-- Content-based matching using TF‑IDF + cosine similarity (fast filtering)
-- A machine-learning classifier (Random Forest + Gradient Boosting) to estimate job fit
-- A hybrid scoring strategy to rank results
+## How a recommendation is scored
 
-In addition to recommendations, JobNest supports **dynamic ingestion** of new jobs, users, and courses via API endpoints, and **persists** them to disk (pickle caches) so they survive server restarts.
-
----
-
-## What does it do?
-
-- Recommend jobs for an existing user (`/api/recommend`)
-- Recommend jobs for an anonymous user profile (`/api/recommend/realtime`)
-- List/search users and jobs
-- Recommend courses based on user skills (`/api/courses/recommend`)
-- Ingest new records live (no restart needed):
-  - Add job: `POST /api/jobs/new` (updates TF‑IDF matrix incrementally)
-  - Add user: `POST /api/users/new`
-  - Add course: `POST /api/courses/new`
-- Persist dynamic changes to disk:
-  - `data/jobs_cache.pkl`, `data/users_cache.pkl`, `data/courses_cache.pkl`
-
----
-
-## Project structure (high level)
-
-```
-.
-├── api/
-│   └── routes.py                 # FastAPI endpoints
-├── chatbot/
-│   └── engine.py                 # Keyword-based chatbot + personalization
-├── config/
-│   └── settings.py               # Paths + constants
-├── data/
-│   ├── jobnest_enhanced_dataset.csv
-│   └── jobnest_courses_dataset.csv
-├── models/
-│   ├── content_model.py          # TF-IDF model (incremental updates supported)
-│   ├── ml_model.py               # ML classifier
-│   ├── hybrid_engine.py          # Hybrid recommender
-│   └── saved/                    # Saved models + TF-IDF artifacts
-├── utils/
-│   ├── data_loader.py            # Load/build base tables from CSV + caches
-│   ├── feature_engineering.py    # ML features
-│   ├── persistence.py            # Save/load dynamic caches (.pkl)
-│   └── logger.py                 # Logging
-├── app.py                        # FastAPI app entrypoint
-├── train.py                      # Train models + save to disk
-└── requirements.txt
+```mermaid
+flowchart LR
+    U[User profile] --> C["TF-IDF + cosine similarity<br/>shortlists similar jobs"]
+    U --> M["Random Forest and Gradient Boosting<br/>estimate the fit"]
+    C -->|weight 0.4| H[Hybrid score]
+    M -->|weight 0.6| H
+    H --> T[Top 10 jobs]
 ```
 
----
+## Features
 
-## Setup (Windows)
+- Recommendations for a stored user, or for an anonymous profile in real time.
+- New jobs, users and courses are added through the API without a restart. The TF-IDF matrix is updated incrementally and the additions are persisted to disk.
+- Course suggestions from a user's skills.
+- A keyword-based chat endpoint.
+- Interactive API documentation at `/docs`.
 
-### Prerequisites
-
-- Python installed (this project has been used with Python 3.14 on Windows)
-
-### Install dependencies
+## Run it
 
 ```bash
+git clone https://github.com/yosrekh/jobnest.git
+cd jobnest
 python -m pip install -r requirements.txt
-```
-
-### Put datasets in `data/`
-
-- `data/jobnest_enhanced_dataset.csv`
-- `data/jobnest_courses_dataset.csv`
-
-### Train models (first time)
-
-```bash
 python train.py
+python -m uvicorn app:app --port 8000
 ```
 
-### Run the API
-
-Recommended (works even if `uvicorn` is not on PATH):
+Or with Docker:
 
 ```bash
-python -m uvicorn app:app --reload --host 0.0.0.0 --port 8000
+docker build -t jobnest .
+docker run -p 7860:7860 jobnest
 ```
 
-Swagger UI:
+## Main endpoints
 
-- `http://127.0.0.1:8000/docs`
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Service status |
+| `POST` | `/api/recommend` | Jobs for a stored user |
+| `POST` | `/api/recommend/realtime` | Jobs for an anonymous profile |
+| `GET` | `/api/jobs` | List jobs |
+| `POST` | `/api/jobs/new` | Add a job |
+| `GET` | `/api/user/search` | Search users |
+| `POST` | `/api/users/new` | Add a user |
+| `POST` | `/api/courses/recommend` | Courses for a set of skills |
+| `POST` | `/api/chat` | Chat endpoint |
 
----
+## Layout
 
-## Main API endpoints (quick reference)
-
-### Health
-
-- `GET /api/health`
-
-### Recommendations
-
-- `POST /api/recommend`
-- `POST /api/recommend/realtime`
-
-### Jobs
-
-- `GET /api/jobs`
-- `POST /api/jobs/new`
-- `GET /api/jobs/{job_id}/score` (verifies TF‑IDF indexing)
-
-### Users
-
-- `GET /api/user/{user_id}`
-- `GET /api/user/search`
-- `POST /api/users/new`
-
-### Courses
-
-- `GET /api/courses`
-- `POST /api/courses/recommend`
-- `POST /api/courses/new`
-
----
-
-## Example: add a new course
-
-```json
-{
-  "title": "FastAPI from Scratch",
-  "specialty": "Backend Development",
-  "platform": "YouTube",
-  "level": "Beginner",
-  "language": "English",
-  "price": "Free",
-  "rating": 4.8,
-  "skills": "Python|FastAPI|REST",
-  "instructor": "JobNest",
-  "duration": "6 hours",
-  "certificate": "No",
-  "url": "https://example.com/course"
-}
+```text
+api/        FastAPI routes
+models/     content model, classifiers, hybrid engine, saved artifacts
+utils/      data loading, feature engineering, persistence
+chatbot/    keyword-based assistant
+data/       job interaction and course datasets
 ```
+
+<p align="center"><sub>Built by <a href="https://youssry.com">Yousry Khaled</a> · <a href="https://github.com/yosrekh">GitHub</a> · <a href="https://www.linkedin.com/in/yosrekh">LinkedIn</a></sub></p>
